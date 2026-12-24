@@ -23,7 +23,7 @@
     </div>
   </header>
 
-  <!-- Ekran Logowania / Rejestracji (w stylu Netflix) -->
+  <!-- Ekran Logowania / Rejestracji -->
   <main id="authSection" class="auth-wrapper">
     <div class="auth-card">
       <div class="auth-tabs">
@@ -32,7 +32,6 @@
         <button id="tabBtn-admin" class="tab-btn" onclick="showAuthTab('admin')">Admin</button>
       </div>
 
-      <!-- Formularz logowania -->
       <div id="tab-login" class="auth-form">
         <h1>Zaloguj się</h1>
         <input type="text" id="loginNick" placeholder="Twój nick" autocomplete="username">
@@ -40,7 +39,6 @@
         <button class="btn btn-primary" onclick="loginUser()">Wejdź do kina</button>
       </div>
 
-      <!-- Formularz rejestracji -->
       <div id="tab-register" class="auth-form hidden">
         <h1>Załóż konto</h1>
         <input type="text" id="regName" placeholder="Twoje imię">
@@ -49,7 +47,6 @@
         <button class="btn btn-primary" onclick="registerUser()">Zarejestruj się</button>
       </div>
 
-      <!-- Formularz Głównego Admina -->
       <div id="tab-admin" class="auth-form hidden">
         <h1>Panel Administratora</h1>
         <input type="password" id="adminPass" placeholder="Główne hasło z Cloudflare">
@@ -61,7 +58,7 @@
   <!-- Główny widok po zalogowaniu -->
   <main id="mainSection" class="main-content hidden">
 
-    <!-- Modal / Sekcja dodawania filmu -->
+    <!-- Modal dodawania filmu -->
     <div id="uploadModal" class="modal-backdrop hidden">
       <div class="modal-card">
         <div class="modal-header">
@@ -69,10 +66,17 @@
           <button class="close-btn" onclick="toggleUploadModal()">✕</button>
         </div>
         <input type="text" id="movieTitle" placeholder="Tytuł filmu">
+        
         <label class="file-dropzone">
           <input type="file" id="videoFile" accept="video/mp4,video/webm" onchange="updateFileName()">
-          <span id="fileNameLabel">Kliknij, aby wybrać plik wideo (.mp4 / .webm)</span>
+          <span id="fileNameLabel">🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm)</span>
         </label>
+
+        <label class="file-dropzone" style="padding: 14px;">
+          <input type="file" id="subFile" accept=".srt,.vtt" onchange="updateSubFileName()">
+          <span id="subFileNameLabel">💬 Opcjonalnie: dodaj napisy (.srt / .vtt)</span>
+        </label>
+
         <button id="uploadBtn" class="btn btn-primary" onclick="startUpload()">Rozpocznij wysyłanie</button>
         <div id="uploadProgressWrapper" class="progress-wrapper hidden">
           <div id="uploadProgressBar" class="progress-bar"></div>
@@ -81,14 +85,14 @@
       </div>
     </div>
 
-    <!-- Sekcja Odtwarzacza (pojawia się po wybraniu filmu) -->
+    <!-- Sekcja Odtwarzacza -->
     <section id="playerSection" class="player-section hidden">
       <div class="player-header">
         <h2 id="nowPlayingTitle">Tytuł filmu</h2>
         <button class="btn btn-secondary btn-sm" onclick="closePlayer()">✕ Zamknij odtwarzacz</button>
       </div>
       <div class="video-container">
-        <video id="player" controls playsinline></video>
+        <video id="player" controls playsinline crossorigin="anonymous"></video>
       </div>
       <div class="buffer-status">
         <div id="loader" class="loader-text"></div>
@@ -142,10 +146,40 @@
       const label = document.getElementById('fileNameLabel');
       if (file) {
         const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
-        label.innerText = `Wybrano: ${file.name} (${sizeMB} MB)`;
+        label.innerText = `🎬 Wybrano: ${file.name} (${sizeMB} MB)`;
       } else {
-        label.innerText = "Kliknij, aby wybrać plik wideo (.mp4 / .webm)";
+        label.innerText = "🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm)";
       }
+    }
+
+    function updateSubFileName() {
+      const file = document.getElementById('subFile').files[0];
+      const label = document.getElementById('subFileNameLabel');
+      if (file) {
+        label.innerText = `💬 Napisy: ${file.name}`;
+      } else {
+        label.innerText = "💬 Opcjonalnie: dodaj napisy (.srt / .vtt)";
+      }
+    }
+
+    // Konwersja formatu .srt na obsługiwany przez przeglądarki .vtt
+    function srtToVtt(srtText) {
+      const clean = srtText.replace(/\r+/g, '').trim();
+      if (clean.startsWith('WEBVTT')) return clean;
+      const vttBody = clean
+        .split('\n\n')
+        .map(block => {
+          const lines = block.split('\n');
+          if (lines.length >= 2 && /^\d+$/.test(lines[0].trim())) {
+            lines.shift();
+          }
+          if (lines[0]) {
+            lines[0] = lines[0].replace(/,/g, '.');
+          }
+          return lines.join('\n');
+        })
+        .join('\n\n');
+      return 'WEBVTT\n\n' + vttBody;
     }
 
     async function registerUser() {
@@ -228,7 +262,7 @@
         return;
       }
 
-      moviesList.forEach((m, index) => {
+      moviesList.forEach(m => {
         const card = document.createElement('div');
         card.className = 'movie-card';
 
@@ -236,12 +270,16 @@
           ? `<button class="btn-delete" title="Usuń film" onclick="event.stopPropagation(); deleteMovie(${m.id})">🗑 Usuń</button>`
           : '';
 
-        // Generowanie unikalnego gradientu okładki na podstawie ID filmu
+        const ccBadge = m.has_subs
+          ? `<span style="position:absolute; top:10px; right:10px; background:rgba(0,0,0,0.75); border:1px solid rgba(255,255,255,0.4); padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">CC</span>`
+          : '';
+
         const hue = (m.id * 47) % 360;
         const posterStyle = `background: linear-gradient(135deg, hsl(${hue}, 65%, 22%), #111);`;
 
         card.innerHTML = `
           <div class="movie-poster" style="${posterStyle}" onclick="playMovie(${m.id}, '${m.title.replace(/'/g, "\\'")}')">
+            ${ccBadge}
             <div class="play-icon">▶</div>
             <span class="poster-title">${m.title}</span>
           </div>
@@ -270,6 +308,7 @@
     async function startUpload() {
       const title = document.getElementById('movieTitle').value.trim();
       const file = document.getElementById('videoFile').files[0];
+      const subFile = document.getElementById('subFile').files[0];
       const status = document.getElementById('uploadStatus');
       const btn = document.getElementById('uploadBtn');
       const progWrap = document.getElementById('uploadProgressWrapper');
@@ -280,14 +319,21 @@
       btn.disabled = true;
       progWrap.classList.remove('hidden');
       progBar.style.width = '0%';
-      status.innerText = "Inicjalizacja...";
+      status.innerText = "Przygotowywanie pliku i napisów...";
 
       try {
+        let vttText = "";
+        if (subFile) {
+          const rawSubs = await subFile.text();
+          vttText = srtToVtt(rawSubs);
+        }
+
         const initForm = new FormData();
         initForm.append('nick', currentUser.nick);
         initForm.append('token', currentUser.token);
         initForm.append('action', 'init');
         initForm.append('title', title);
+        if (vttText) initForm.append('subtitles', vttText);
 
         const initRes = await fetch('/api/upload', { method: 'POST', body: initForm });
         if (!initRes.ok) throw new Error(await initRes.text());
@@ -320,7 +366,9 @@
         status.innerText = "✅ Film dodany pomyślnie!";
         document.getElementById('movieTitle').value = '';
         document.getElementById('videoFile').value = '';
+        document.getElementById('subFile').value = '';
         updateFileName();
+        updateSubFileName();
         loadMovies();
       } catch (err) {
         status.innerText = "❌ Błąd: " + err.message;
@@ -341,12 +389,29 @@
       nowPlayingTitle.innerText = title;
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
+      // Usunięcie starych ścieżek napisów
+      player.innerHTML = '';
+
       progWrap.classList.remove('hidden');
       progBar.style.width = '0%';
       loader.innerText = `Pobieranie informacji o filmie...`;
 
       const res = await fetch(`/api/movies?id=${id}`);
-      const chunks = await res.json();
+      const data = await res.json();
+      const chunks = data.chunks || [];
+
+      // Jeśli film ma napisy, podepnij je jako ścieżkę VTT
+      if (data.subtitles) {
+        const vttBlob = new Blob([data.subtitles], { type: 'text/vtt' });
+        const vttUrl = URL.createObjectURL(vttBlob);
+        const track = document.createElement('track');
+        track.kind = 'subtitles';
+        track.label = 'Polski';
+        track.srclang = 'pl';
+        track.src = vttUrl;
+        track.default = true;
+        player.appendChild(track);
+      }
 
       const buffers = [];
       for (let i = 0; i < chunks.length; i++) {
@@ -375,6 +440,7 @@
       const player = document.getElementById('player');
       player.pause();
       player.src = '';
+      player.innerHTML = '';
       playerSection.classList.add('hidden');
     }
 
