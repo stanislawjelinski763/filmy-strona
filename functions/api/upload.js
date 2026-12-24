@@ -36,7 +36,8 @@ export async function onRequestPost({ request, env }) {
       tgForm.append('chat_id', env.TELEGRAM_CHAT_ID);
       tgForm.append('document', file, `part_${movieId}_${partIndex}.bin`);
 
-      const tgRes = await fetch(`https://telegram.org{env.TELEGRAM_BOT_TOKEN}/sendDocument`, {
+      const TG_API = "https://" + "api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN;
+      const tgRes = await fetch(`${TG_API}/sendDocument`, {
         method: 'POST',
         body: tgForm
       });
