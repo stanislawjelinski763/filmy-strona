@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Prackie Kino</title>
+  <title>TGFlix — Twoje Kino</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
   <!-- Pasek nawigacji -->
   <header class="navbar">
     <div class="nav-left">
-      <a href="#" class="logo" onclick="closePlayer()">PIRAT<span>FLIX</span></a>
+      <a href="#" class="logo" onclick="closePlayer()">TG<span>FLIX</span></a>
     </div>
     <div id="userPanel" class="nav-right hidden">
       <div class="search-box">
@@ -111,7 +111,7 @@
   </main>
 
   <script>
-    const CHUNK_SIZE = 14 * 1024 * 1024; // 14 MB (bezpieczny zapas dla RAM-u Cloudflare)
+    const CHUNK_SIZE = 9 * 1024 * 1024; // 9 MB — bezpieczny zapas pamięci dla darmowego Cloudflare
     let currentUser = JSON.parse(localStorage.getItem('kino_user'));
     let allMovies = [];
     const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -163,7 +163,6 @@
       }
     }
 
-    // Konwersja formatu .srt na obsługiwany przez przeglądarki .vtt
     function srtToVtt(srtText) {
       const clean = srtText.replace(/\r+/g, '').trim();
       if (clean.startsWith('WEBVTT')) return clean;
@@ -306,8 +305,7 @@
       else alert("Błąd usuwania");
     }
 
-        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-async function startUpload() {
+    async function startUpload() {
       const title = document.getElementById('movieTitle').value.trim();
       const file = document.getElementById('videoFile').files[0];
       const subFile = document.getElementById('subFile').files[0];
@@ -384,7 +382,7 @@ async function startUpload() {
                 }
               } else {
                 const errText = await res.text();
-                let waitSec = 4; // domyślne 4 sekundy przy czkawce Cloudflare
+                let waitSec = 5;
 
                 try {
                   const errJson = JSON.parse(errText);
@@ -404,8 +402,8 @@ async function startUpload() {
               }
             } catch (netErr) {
               if (attempts <= 5) {
-                status.innerText = `⏳ Błąd połączenia (próba ${attempts}/5) — ponawiam za 4s...`;
-                await sleep(4000);
+                status.innerText = `⏳ Błąd połączenia (próba ${attempts}/5) — ponawiam za 5s...`;
+                await sleep(5000);
               } else {
                 throw netErr;
               }
@@ -440,7 +438,6 @@ async function startUpload() {
       nowPlayingTitle.innerText = title;
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
-      // Usunięcie starych ścieżek napisów
       player.innerHTML = '';
 
       progWrap.classList.remove('hidden');
@@ -451,7 +448,6 @@ async function startUpload() {
       const data = await res.json();
       const chunks = data.chunks || [];
 
-      // Jeśli film ma napisy, podepnij je jako ścieżkę VTT
       if (data.subtitles) {
         const vttBlob = new Blob([data.subtitles], { type: 'text/vtt' });
         const vttUrl = URL.createObjectURL(vttBlob);
