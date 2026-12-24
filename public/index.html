@@ -264,6 +264,7 @@
     async function playMovie(id, title) {
       const loader = document.getElementById('loader');
       const player = document.getElementById('player');
+    
       
       loader.innerText = `Pobieranie informacji o filmie: ${title}...`;
       const res = await fetch(`/api/movies?id=${id}`);
