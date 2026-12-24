@@ -491,3 +491,9 @@ video {
     padding: 28px 20px;
   }
 }
+.status-text {
+  word-break: break-word;
+  max-height: 90px;
+  overflow-y: auto;
+}
+
