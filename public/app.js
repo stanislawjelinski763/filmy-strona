@@ -3,20 +3,61 @@ let currentUser = JSON.parse(localStorage.getItem('kino_user'));
 let allMovies = [];
 let lastCompressedBlob = null;
 let lastCompressedName = 'compressed.mp4';
+let ffmpegInstance = null;
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-// Dynamiczne ładowanie biblioteki mp4-muxer z CDN
+function toggleCustomSettings() {
+  const engine = document.getElementById('compressionEngine').value;
+  const box = document.getElementById('customCompressionBox');
+  const audioRow = document.getElementById('ffmpegAudioRow');
+
+  if (engine === 'original') {
+    box.classList.add('hidden');
+  } else {
+    box.classList.remove('hidden');
+    audioRow.classList.toggle('hidden', engine !== 'ffmpeg');
+  }
+}
+
+// Dynamiczne ładowanie biblioteki mp4-muxer (dla trybu GPU)
 function loadMuxerLibrary() {
   return new Promise((resolve, reject) => {
     if (window.Mp4Muxer) return resolve(window.Mp4Muxer);
     const script = document.createElement('script');
-    const cdnHost = "https://" + "cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js";
-    script.src = cdnHost;
+    script.src = "https://" + "cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js";
     script.onload = () => resolve(window.Mp4Muxer);
-    script.onerror = () => reject(new Error("Nie udało się załadować modułu kompresji"));
+    script.onerror = () => reject(new Error("Nie udało się pobrać modułu GPU"));
     document.head.appendChild(script);
   });
+}
+
+// Dynamiczne ładowanie jednowątkowego FFmpeg.wasm (działa bez COOP/COEP)
+async function getFFmpeg(onLog) {
+  if (ffmpegInstance) return ffmpegInstance;
+
+  if (!window.FFmpegWASM) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = "https://" + "unpkg.com";
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Nie udało się pobrać biblioteki FFmpeg"));
+      document.head.appendChild(s);
+    });
+  }
+
+  const { FFmpeg } = window.FFmpegWASM;
+  const ffmpeg = new FFmpeg();
+  if (onLog) ffmpeg.on('progress', ({ progress }) => onLog(Math.min(99, Math.round(progress * 100))));
+
+  const coreBase = "https://" + "unpkg.com";
+  await ffmpeg.load({
+    coreURL: `${coreBase}/ffmpeg-core.js`,
+    wasmURL: `${coreBase}/ffmpeg-core.wasm`
+  });
+
+  ffmpegInstance = ffmpeg;
+  return ffmpeg;
 }
 
 function initApp() {
@@ -26,6 +67,7 @@ function initApp() {
     document.getElementById('userPanel').classList.remove('hidden');
     const badge = currentUser.isAdmin ? '<span class="admin-badge">ADMIN</span>' : '';
     document.getElementById('welcomeText').innerHTML = `${currentUser.name} ${badge}`;
+    toggleCustomSettings();
     loadMovies();
   } else {
     document.getElementById('authSection').classList.remove('hidden');
@@ -45,7 +87,6 @@ function toggleUploadModal() {
   document.getElementById('uploadModal').classList.toggle('hidden');
 }
 
-// Walidacja pliku wideo po rozszerzeniu oraz nagłówku binarnym (Magic Bytes)
 async function validateAndSetVideo() {
   const input = document.getElementById('videoFile');
   const label = document.getElementById('fileNameLabel');
@@ -83,7 +124,6 @@ async function validateAndSetVideo() {
   label.innerText = `🎬 Wybrano: ${file.name} (${sizeMB} MB)`;
 }
 
-// Walidacja napisów (rozszerzenie + struktura znaczników czasu)
 async function validateAndSetSub() {
   const input = document.getElementById('subFile');
   const label = document.getElementById('subFileNameLabel');
@@ -140,16 +180,58 @@ function srtToVtt(srtText) {
   return 'WEBVTT\n\n' + vttBody;
 }
 
-// Sprzętowa kompresja wideo w przeglądarce (WebCodecs + Mp4Muxer)
-async function compressVideoFile(file, preset, onProgress) {
+// 1. Kompresja przez FFmpeg.wasm (z dźwiękiem i własnymi parametrami)
+async function compressWithFFmpeg(file, resHeight, quality, keepAudio, onProgress, onStatus) {
+  onStatus("⏳ Pobieranie silnika FFmpeg (jednorazowo ~30 MB)...");
+  const ffmpeg = await getFFmpeg(onProgress);
+
+  const ext = file.name.split('.').pop() || 'mp4';
+  const inputName = `input.${ext}`;
+  const outputName = 'output.mp4';
+
+  onStatus("⏳ Wczytywanie pliku do pamięci FFmpeg...");
+  const fileData = new Uint8Array(await file.arrayBuffer());
+  await ffmpeg.writeFile(inputName, fileData);
+
+  const crfMap = { high: '23', medium: '28', low: '33' };
+  const crf = crfMap[quality] || '28';
+
+  const args = [
+    '-i', inputName,
+    '-vf', `scale=-2:'min(${resHeight},ih)'`,
+    '-c:v', 'libx264',
+    '-preset', 'ultrafast',
+    '-crf', crf
+  ];
+
+  if (keepAudio) {
+    args.push('-c:a', 'aac', '-b:a', '128k');
+  } else {
+    args.push('-an');
+  }
+
+  args.push('-movflags', '+faststart', outputName);
+
+  onStatus(`⚙️ Kompresja FFmpeg (${resHeight}p, CRF ${crf})...`);
+  await ffmpeg.exec(args);
+
+  const outData = await ffmpeg.readFile(outputName);
+  await ffmpeg.deleteFile(inputName);
+  await ffmpeg.deleteFile(outputName);
+
+  return new Blob([outData.buffer], { type: 'video/mp4' });
+}
+
+// 2. Kompresja sprzętowa GPU (WebCodecs z poprawionym Level 4.1 dla szerokich ekranów)
+async function compressWithGPU(file, resHeight, quality, onProgress) {
   if (!('VideoEncoder' in window)) {
-    alert("⚠️ Twoja przeglądarka nie wspiera sprzętowej kompresji GPU (WebCodecs). Film zostanie wysłany w oryginale.");
-    return file;
+    throw new Error("Brak wsparcia WebCodecs w tej przeglądarce");
   }
 
   const Mp4Muxer = await loadMuxerLibrary();
-  const targetHeight = preset === '480p' ? 480 : 720;
-  const videoBitrate = preset === '480p' ? 900_000 : 1_800_000;
+  const targetHeight = Number(resHeight);
+  const bitrateMap = { high: 3_000_000, medium: 1_800_000, low: 900_000 };
+  const videoBitrate = bitrateMap[quality] || 1_800_000;
 
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -162,19 +244,13 @@ async function compressVideoFile(file, preset, onProgress) {
         const origW = video.videoWidth;
         const origH = video.videoHeight;
 
-        // Jeśli film jest już mniejszy lub równy docelowej rozdzielczości i lekki, nie ma sensu skalować w górę
         const scale = origH > targetHeight ? targetHeight / origH : 1;
-        // H.264 wymaga parzystych wymiarów szerokości i wysokości
         const width = Math.floor((origW * scale) / 2) * 2;
         const height = Math.floor((origH * scale) / 2) * 2;
 
         const muxer = new Mp4Muxer.Muxer({
           target: new Mp4Muxer.ArrayBufferTarget(),
-          video: {
-            codec: 'avc',
-            width,
-            height
-          },
+          video: { codec: 'avc', width, height },
           fastStart: 'in-memory'
         });
 
@@ -183,8 +259,9 @@ async function compressVideoFile(file, preset, onProgress) {
           error: (e) => reject(e)
         });
 
+        // Level 4.1 (avc1.4d0029) obsługuje do 1080p i szerokie proporcje (np. 1370x720)
         encoder.configure({
-          codec: 'avc1.42001f',
+          codec: 'avc1.4d0029',
           width,
           height,
           bitrate: videoBitrate,
@@ -197,8 +274,7 @@ async function compressVideoFile(file, preset, onProgress) {
         const ctx = canvas.getContext('2d');
 
         const duration = video.duration;
-        const fps = 30;
-        const frameInterval = 1 / fps;
+        const frameInterval = 1 / 30;
         let currentTime = 0;
         let frameIndex = 0;
 
@@ -207,33 +283,28 @@ async function compressVideoFile(file, preset, onProgress) {
             await encoder.flush();
             muxer.finalize();
             URL.revokeObjectURL(video.src);
-            const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
-            resolve(blob);
+            resolve(new Blob([muxer.target.buffer], { type: 'video/mp4' }));
             return;
           }
-
           video.currentTime = currentTime;
         };
 
         video.onseeked = async () => {
-          ctx.drawImage(video, 0, 0, width, height);
-          const timestamp = Math.round(currentTime * 1_000_000);
-          const frame = new VideoFrame(canvas, { timestamp });
+          try {
+            ctx.drawImage(video, 0, 0, width, height);
+            const frame = new VideoFrame(canvas, { timestamp: Math.round(currentTime * 1_000_000) });
+            encoder.encode(frame, { keyFrame: frameIndex % 60 === 0 });
+            frame.close();
 
-          encoder.encode(frame, { keyFrame: frameIndex % 60 === 0 });
-          frame.close();
+            if (encoder.encodeQueueSize > 5) await encoder.flush();
 
-          // Kontrola kolejki enkodera, aby nie przepełnić pamięci GPU
-          if (encoder.encodeQueueSize > 5) {
-            await encoder.flush();
+            onProgress(Math.min(99, Math.round((currentTime / duration) * 100)));
+            currentTime += frameInterval;
+            frameIndex++;
+            processNextFrame();
+          } catch (err) {
+            reject(err);
           }
-
-          const pct = Math.min(99, Math.round((currentTime / duration) * 100));
-          onProgress(pct);
-
-          currentTime += frameInterval;
-          frameIndex++;
-          processNextFrame();
         };
 
         processNextFrame();
@@ -242,7 +313,7 @@ async function compressVideoFile(file, preset, onProgress) {
       }
     };
 
-    video.onerror = () => reject(new Error("Błąd odczytu pliku wideo podczas kompresji."));
+    video.onerror = () => reject(new Error("Nie udało się odczytać strumienia wideo"));
   });
 }
 
@@ -381,7 +452,11 @@ async function startUpload() {
   const title = document.getElementById('movieTitle').value.trim();
   const rawFile = document.getElementById('videoFile').files[0];
   const subFile = document.getElementById('subFile').files[0];
-  const qualityPreset = document.getElementById('qualityPreset').value;
+  const engine = document.getElementById('compressionEngine').value;
+  const resHeight = document.getElementById('customResolution').value;
+  const quality = document.getElementById('customQuality').value;
+  const keepAudio = document.getElementById('keepAudio').checked;
+
   const status = document.getElementById('uploadStatus');
   const btn = document.getElementById('uploadBtn');
   const dlBtn = document.getElementById('downloadCompressedBtn');
@@ -395,27 +470,57 @@ async function startUpload() {
   progWrap.classList.remove('hidden');
   progBar.style.width = '0%';
 
-  const MIN_INTERVAL_MS = 3300; // Bezpieczny odstęp ~18 paczek/min
+  const MIN_INTERVAL_MS = 3300;
 
   try {
     let fileToUpload = rawFile;
 
-    // Etap 1: Opcjonalna kompresja GPU przed pocięciem
-    if (qualityPreset !== 'original') {
-      status.innerText = `⚙️ Kompresja wideo (${qualityPreset}) — nie zamykaj karty...`;
-      fileToUpload = await compressVideoFile(rawFile, qualityPreset, (pct) => {
-        progBar.style.width = `${pct}%`;
-        status.innerText = `⚙️ Kompresja wideo (${qualityPreset}): ${pct}%...`;
-      });
+    // Etap 1: Kompresja z bezpiecznym powrotem do oryginału w razie błędu
+    if (engine !== 'original') {
+      try {
+        if (engine === 'ffmpeg') {
+          fileToUpload = await compressWithFFmpeg(
+            rawFile,
+            resHeight,
+            quality,
+            keepAudio,
+            (pct) => {
+              progBar.style.width = `${pct}%`;
+              status.innerText = `⚙️ Kompresja FFmpeg (${resHeight}p): ${pct}%...`;
+            },
+            (msg) => { status.innerText = msg; }
+          );
+        } else if (engine === 'gpu') {
+          status.innerText = `⚙️ Kompresja GPU (${resHeight}p) — nie zamykaj karty...`;
+          fileToUpload = await compressWithGPU(rawFile, resHeight, quality, (pct) => {
+            progBar.style.width = `${pct}%`;
+            status.innerText = `⚙️ Kompresja GPU (${resHeight}p): ${pct}%...`;
+          });
+        }
 
-      lastCompressedBlob = fileToUpload;
-      lastCompressedName = `${title.replace(/[^a-z0-9]/gi, '_')}_${qualityPreset}.mp4`;
-      dlBtn.classList.remove('hidden');
+        lastCompressedBlob = fileToUpload;
+        lastCompressedName = `${title.replace(/[^a-z0-9]/gi, '_')}_${resHeight}p.mp4`;
+        dlBtn.classList.remove('hidden');
 
-      const oldMB = (rawFile.size / (1024 * 1024)).toFixed(1);
-      const newMB = (fileToUpload.size / (1024 * 1024)).toFixed(1);
-      status.innerText = `✅ Skompresowano: ${oldMB} MB -> ${newMB} MB! Rozpoczynam wysyłanie...`;
-      await sleep(1000);
+        const oldMB = (rawFile.size / (1024 * 1024)).toFixed(1);
+        const newMB = (fileToUpload.size / (1024 * 1024)).toFixed(1);
+        status.innerText = `✅ Skompresowano: ${oldMB} MB -> ${newMB} MB! Wysyłam...`;
+        await sleep(1200);
+      } catch (compErr) {
+        // Automatyczny fallback do oryginału z informacją dla użytkownika
+        console.warn("Błąd kompresji:", compErr);
+        const proceed = confirm(
+          `⚠️ Kompresja nie powiodła się (${compErr.message}).\n\nCzy wysłać plik w ORYGINALE bez konwersji?`
+        );
+        if (!proceed) {
+          status.innerText = "❌ Anulowano wysyłanie na życzenie użytkownika.";
+          btn.disabled = false;
+          return;
+        }
+        fileToUpload = rawFile;
+        status.innerText = "ℹ️ Przełączono na wysyłanie oryginału bez kompresji...";
+        await sleep(1000);
+      }
     }
 
     let movieId = null;
@@ -463,7 +568,6 @@ async function startUpload() {
       const percent = Math.round((i / totalChunks) * 100);
       progBar.style.width = `${percent}%`;
 
-      // Co 30 paczek robimy 15s przerwy oddechowej dla limitów Cloudflare
       if (i > startFromPart && i % 30 === 0) {
         for (let s = 15; s > 0; s--) {
           status.innerText = `☕ Przerwa techniczna dla Cloudflare (wznowienie za ${s}s)...`;
