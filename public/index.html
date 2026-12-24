@@ -305,7 +305,7 @@
       else alert("Błąd usuwania");
     }
 
-    async function startUpload() {
+      async function startUpload() {
       const title = document.getElementById('movieTitle').value.trim();
       const file = document.getElementById('videoFile').files[0];
       const subFile = document.getElementById('subFile').files[0];
@@ -319,33 +319,64 @@
       btn.disabled = true;
       progWrap.classList.remove('hidden');
       progBar.style.width = '0%';
-      status.innerText = "Przygotowywanie pliku i napisów...";
+      status.innerText = "Sprawdzanie bazy i przygotowywanie pliku...";
 
-      const MIN_INTERVAL_MS = 3200;
+      const MIN_INTERVAL_MS = 3300; // Bezpieczny odstęp ~18 paczek/min
 
       try {
-        let vttText = "";
-        if (subFile) {
-          const rawSubs = await subFile.text();
-          vttText = srtToVtt(rawSubs);
+        let movieId = null;
+        let startFromPart = 0;
+
+        // Sprawdź, czy film o tym samym tytule już istnieje (np. przerwany wcześniej)
+        const existingMovie = allMovies.find(m => m.title.toLowerCase() === title.toLowerCase());
+        if (existingMovie) {
+          const checkRes = await fetch(`/api/movies?id=${existingMovie.id}`);
+          const checkData = await checkRes.json();
+          const savedCount = (checkData.chunks || []).length;
+          const totalExpected = Math.ceil(file.size / CHUNK_SIZE);
+
+          if (savedCount > 0 && savedCount < totalExpected) {
+            if (confirm(`Znaleziono niedokończony film "${title}" (wgrano ${savedCount} z ${totalExpected} części). Wznowić od części ${savedCount + 1}?`)) {
+              movieId = existingMovie.id;
+              startFromPart = savedCount;
+            }
+          }
         }
 
-        const initForm = new FormData();
-        initForm.append('nick', currentUser.nick);
-        initForm.append('token', currentUser.token);
-        initForm.append('action', 'init');
-        initForm.append('title', title);
-        if (vttText) initForm.append('subtitles', vttText);
+        // Jeśli to nowy film, utwórz nowy wpis w bazie
+        if (!movieId) {
+          let vttText = "";
+          if (subFile) {
+            const rawSubs = await subFile.text();
+            vttText = srtToVtt(rawSubs);
+          }
 
-        const initRes = await fetch('/api/upload', { method: 'POST', body: initForm });
-        if (!initRes.ok) throw new Error("Błąd inicjalizacji bazy");
-        const { movieId } = await initRes.json();
+          const initForm = new FormData();
+          initForm.append('nick', currentUser.nick);
+          initForm.append('token', currentUser.token);
+          initForm.append('action', 'init');
+          initForm.append('title', title);
+          if (vttText) initForm.append('subtitles', vttText);
+
+          const initRes = await fetch('/api/upload', { method: 'POST', body: initForm });
+          if (!initRes.ok) throw new Error("Błąd inicjalizacji bazy");
+          const initJson = await initRes.json();
+          movieId = initJson.movieId;
+        }
 
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
-        for (let i = 0; i < totalChunks; i++) {
+        for (let i = startFromPart; i < totalChunks; i++) {
           const percent = Math.round((i / totalChunks) * 100);
           progBar.style.width = `${percent}%`;
+
+          // Co 30 paczek robimy 15s przerwy oddechowej dla limitów Cloudflare
+          if (i > startFromPart && i % 30 === 0) {
+            for (let s = 15; s > 0; s--) {
+              status.innerText = `☕ Przerwa techniczna dla Cloudflare (wznowienie za ${s}s)...`;
+              await sleep(1000);
+            }
+          }
 
           const start = i * CHUNK_SIZE;
           const end = Math.min(start + CHUNK_SIZE, file.size);
@@ -382,28 +413,32 @@
                 }
               } else {
                 const errText = await res.text();
-                let waitSec = 5;
+                // Rosnący czas oczekiwania przy 503/502: 15s, 30s, 45s, 60s...
+                let waitSec = attempts * 15;
 
                 try {
                   const errJson = JSON.parse(errText);
                   if (errJson.parameters && errJson.parameters.retry_after) {
-                    waitSec = errJson.parameters.retry_after + 1;
+                    waitSec = errJson.parameters.retry_after + 2;
                   }
                 } catch (_) {}
 
-                if (attempts <= 5) {
+                if (attempts <= 8) {
                   for (let sec = waitSec; sec > 0; sec--) {
-                    status.innerText = `⏳ Czkawka sieci (próba ${attempts}/5) — ponawiam część ${i + 1} za ${sec}s...`;
+                    status.innerText = `⏳ Serwer przeciążony (HTTP ${res.status}, próba ${attempts}/8) — ponawiam część ${i + 1} za ${sec}s...`;
                     await sleep(1000);
                   }
                 } else {
-                  throw new Error(`Nie udało się wysłać części ${i + 1} po 5 próbach (Status: ${res.status})`);
+                  throw new Error(`Przerwano na części ${i + 1} (HTTP ${res.status}). Możesz kliknąć "Rozpocznij wysyłanie" ponownie z tym samym tytułem, aby wznowić!`);
                 }
               }
             } catch (netErr) {
-              if (attempts <= 5) {
-                status.innerText = `⏳ Błąd połączenia (próba ${attempts}/5) — ponawiam za 5s...`;
-                await sleep(5000);
+              if (attempts <= 8) {
+                const waitSec = attempts * 15;
+                for (let sec = waitSec; sec > 0; sec--) {
+                  status.innerText = `⏳ Błąd sieci (próba ${attempts}/8) — ponawiam część ${i + 1} za ${sec}s...`;
+                  await sleep(1000);
+                }
               } else {
                 throw netErr;
               }
