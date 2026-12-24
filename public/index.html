@@ -68,12 +68,12 @@
         <input type="text" id="movieTitle" placeholder="Tytuł filmu">
         
         <label class="file-dropzone">
-          <input type="file" id="videoFile" accept=".mp4,.mkv,.webm,.mov,.avi,video/mp4,video/webm,video/x-matroska,video/quicktime" onchange="updateFileName()">
+          <input type="file" id="videoFile" accept=".mp4,.mkv,.webm,.mov,.avi,video/mp4,video/webm,video/x-matroska,video/quicktime" onchange="validateAndSetVideo()">
           <span id="fileNameLabel">🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm)</span>
         </label>
 
         <label class="file-dropzone" style="padding: 14px;">
-          <input type="file" id="subFile" accept=".srt,.vtt" onchange="updateSubFileName()">
+          <input type="file" id="subFile" accept=".srt,.vtt,text/vtt,application/x-subrip" onchange="validateAndSetSub()">
           <span id="subFileNameLabel">💬 Opcjonalnie: dodaj napisy (.srt / .vtt)</span>
         </label>
 
