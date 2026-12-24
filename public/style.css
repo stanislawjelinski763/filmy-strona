@@ -1,0 +1,493 @@
+/* Reset i zmienne w stylu Netflixa */
+:root {
+  --bg-main: #141414;
+  --bg-card: #1f1f1f;
+  --bg-input: #333333;
+  --red-primary: #e50914;
+  --red-hover: #f40612;
+  --text-main: #ffffff;
+  --text-muted: #a3a3a3;
+  --border-subtle: rgba(255, 255, 255, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  min-height: 100vh;
+  line-height: 1.5;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Pasek nawigacji (Navbar) */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 4%;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 10%, rgba(20, 20, 20, 0.85) 100%);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.logo {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: var(--red-primary);
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.logo span {
+  color: var(--text-main);
+}
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.search-box input {
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: var(--text-main);
+  padding: 8px 14px;
+  border-radius: 4px;
+  font-size: 14px;
+  width: 220px;
+  transition: width 0.25s ease, border-color 0.2s;
+}
+
+.search-box input:focus {
+  outline: none;
+  border-color: var(--text-main);
+  width: 260px;
+}
+
+.user-greeting {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.admin-badge {
+  background: var(--red-primary);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 3px;
+  margin-left: 6px;
+  letter-spacing: 0.5px;
+}
+
+/* Przyciski */
+.btn {
+  border: none;
+  border-radius: 4px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.1s ease;
+  font-size: 15px;
+  padding: 12px 20px;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  background: #444 !important;
+  color: #888;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background-color: var(--red-primary);
+  color: #fff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--red-hover);
+}
+
+.btn-secondary {
+  background-color: rgba(109, 109, 110, 0.7);
+  color: #fff;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: rgba(109, 109, 110, 0.4);
+}
+
+.btn-sm {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+/* Ekran Logowania i Rejestracji */
+.auth-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - 80px);
+  padding: 20px;
+  background: radial-gradient(circle at top, #2a080a 0%, #141414 65%);
+}
+
+.auth-card {
+  background-color: rgba(0, 0, 0, 0.8);
+  border: 1px solid var(--border-subtle);
+  padding: 40px 36px;
+  border-radius: 8px;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.7);
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 12px;
+}
+
+.tab-btn {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 14px;
+  padding: 8px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.2s, background 0.2s;
+}
+
+.tab-btn:hover {
+  color: var(--text-main);
+}
+
+.tab-btn.active {
+  color: var(--text-main);
+  background: rgba(229, 9, 20, 0.2);
+  border-bottom: 2px solid var(--red-primary);
+}
+
+.auth-form h1 {
+  font-size: 28px;
+  margin-bottom: 20px;
+  font-weight: 700;
+}
+
+.auth-form input,
+.modal-card input[type="text"] {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid transparent;
+  color: var(--text-main);
+  padding: 14px 16px;
+  border-radius: 4px;
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+
+.auth-form input:focus,
+.modal-card input[type="text"]:focus {
+  outline: none;
+  background: #454545;
+  border-color: var(--text-muted);
+}
+
+.auth-form .btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 14px;
+}
+
+/* Główna zawartość */
+.main-content {
+  padding: 24px 4% 60px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* Modal dodawania filmu */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 200;
+  padding: 20px;
+}
+
+.modal-card {
+  background: #181818;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 28px;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.close-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.close-btn:hover {
+  color: var(--text-main);
+}
+
+.file-dropzone {
+  display: block;
+  border: 2px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 24px 16px;
+  text-align: center;
+  cursor: pointer;
+  margin-bottom: 16px;
+  color: var(--text-muted);
+  font-size: 14px;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.file-dropzone:hover {
+  border-color: var(--red-primary);
+  color: var(--text-main);
+}
+
+.file-dropzone input[type="file"] {
+  display: none;
+}
+
+.modal-card .btn {
+  width: 100%;
+}
+
+/* Paski postępu (Upload i Buforowanie) */
+.progress-wrapper {
+  width: 100%;
+  height: 6px;
+  background: #333;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 14px;
+}
+
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--red-primary);
+  transition: width 0.25s ease;
+}
+
+.status-text,
+.loader-text {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Odtwarzacz wideo */
+.player-section {
+  background: #0b0b0b;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 36px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+}
+
+.player-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.player-header h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.video-container {
+  position: relative;
+  width: 100%;
+  background: #000;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+video {
+  width: 100%;
+  max-height: 75vh;
+  display: block;
+}
+
+/* Katalog filmów (Grid Netflix) */
+.section-title {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 18px;
+  color: #e5e5e5;
+}
+
+.movie-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px;
+}
+
+.movie-card {
+  background: var(--bg-card);
+  border-radius: 6px;
+  overflow: hidden;
+  transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.28s ease;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+}
+
+.movie-card:hover {
+  transform: scale(1.05);
+  z-index: 10;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.85);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.movie-poster {
+  position: relative;
+  height: 150px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.play-icon {
+  width: 46px;
+  height: 46px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 18px;
+  color: #fff;
+  margin-bottom: 10px;
+  transition: background 0.2s, transform 0.2s, border-color 0.2s;
+}
+
+.movie-poster:hover .play-icon {
+  background: var(--red-primary);
+  border-color: var(--red-primary);
+  transform: scale(1.12);
+}
+
+.poster-title {
+  font-size: 16px;
+  font-weight: 700;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.movie-info {
+  padding: 12px 14px;
+  background: #181818;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.movie-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.movie-meta strong {
+  color: #ddd;
+}
+
+.btn-delete {
+  width: 100%;
+  background: rgba(180, 0, 0, 0.25);
+  border: 1px solid rgba(229, 9, 20, 0.4);
+  color: #ff6b6b;
+  padding: 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.btn-delete:hover {
+  background: var(--red-primary);
+  color: #fff;
+}
+
+.empty-msg {
+  color: var(--text-muted);
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 40px 0;
+}
+
+/* Responsywność na telefony */
+@media (max-width: 600px) {
+  .search-box input {
+    width: 150px;
+  }
+  .search-box input:focus {
+    width: 180px;
+  }
+  .auth-card {
+    padding: 28px 20px;
+  }
+}
