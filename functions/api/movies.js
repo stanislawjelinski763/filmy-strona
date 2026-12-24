@@ -3,19 +3,26 @@ export async function onRequestGet({ request, env }) {
   const movieId = url.searchParams.get('id');
 
   if (movieId) {
-    const { results } = await env.DB.prepare(
+    const { results: chunks } = await env.DB.prepare(
       "SELECT file_id FROM chunks WHERE movie_id = ? ORDER BY part_index ASC"
     ).bind(movieId).all();
-    return Response.json(results);
+
+    const movie = await env.DB.prepare(
+      "SELECT subtitles FROM movies WHERE id = ?"
+    ).bind(movieId).first();
+
+    return Response.json({
+      chunks,
+      subtitles: movie ? movie.subtitles : null
+    });
   }
 
   const { results } = await env.DB.prepare(
-    "SELECT id, title, author_nick, created_at FROM movies ORDER BY id DESC"
+    "SELECT id, title, author_nick, created_at, (subtitles IS NOT NULL AND subtitles != '') AS has_subs FROM movies ORDER BY id DESC"
   ).all();
   return Response.json(results);
 }
 
-// Usuwanie filmu (tylko dla Głównego Admina)
 export async function onRequestDelete({ request, env }) {
   const url = new URL(request.url);
   const movieId = url.searchParams.get('id');
