@@ -36,6 +36,16 @@ export async function onRequestPost({ request, env }) {
       const tgForm = new FormData();
       tgForm.append('chat_id', env.TELEGRAM_CHAT_ID);
       tgForm.append('document', file, `part_${movieId}_${partIndex}.bin`);
+            // Weryfikacja nagłówka wideo na serwerze dla pierwszej paczki
+      if (Number(partIndex) === 0) {
+        const headerBuf = await file.slice(0, 16).arrayBuffer();
+        const hex = Array.from(new Uint8Array(headerBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        const validVideo = hex.slice(8, 16) === '66747970' || hex.startsWith('1a45dfa3') || hex.startsWith('52494646');
+        if (!validVideo) {
+          return new Response("Odrzucono: plik nie jest prawdziwym materiałem wideo!", { status: 400 });
+        }
+      }
+
 
       const TG_API = "https://" + "api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN;
       const tgRes = await fetch(`${TG_API}/sendDocument`, {
