@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Moje Kino - Społeczność</title>
+  <style>
+    body { font-family: sans-serif; background: #141414; color: #fff; margin: 0; padding: 20px; }
+    .container { max-width: 900px; margin: auto; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; background: #1f1f1f; padding: 15px 20px; border-radius: 8px; margin-bottom: 20px; }
+    .auth-box { background: #1f1f1f; padding: 25px; border-radius: 8px; max-width: 400px; margin: 40px auto; }
+    input, button { width: 100%; padding: 12px; margin: 8px 0; box-sizing: border-box; border-radius: 6px; border: none; }
+    button { background: #e50914; color: white; font-weight: bold; cursor: pointer; }
+    button.secondary { background: #333; }
+    button.small { width: auto; padding: 6px 12px; margin: 0 5px; font-size: 13px; }
+    button:disabled { background: #555; cursor: not-allowed; }
+    video { width: 100%; background: #000; border-radius: 8px; margin-bottom: 10px; }
+    #loader { color: #e50914; font-weight: bold; margin-bottom: 20px; min-height: 24px; }
+    .movie-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 15px; }
+    .movie-card { background: #222; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; justify-content: space-between; }
+    .movie-card-title { font-size: 18px; font-weight: bold; cursor: pointer; margin-bottom: 8px; }
+    .movie-card-title:hover { color: #e50914; }
+    .badge { background: #e50914; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 5px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Pasek górny -->
+    <div class="topbar">
+      <strong>🎬 Telegram Kino</strong>
+      <div id="userPanel" class="hidden">
+        <span id="welcomeText"></span>
+        <button class="small" onclick="toggleUploadBox()">+ Dodaj film</button>
+        <button class="small secondary" onclick="logout()">Wyloguj</button>
+      </div>
+    </div>
+
+    <!-- Ekran Logowania / Rejestracji -->
+    <div id="authSection" class="auth-box">
+      <div style="display:flex; gap:5px; margin-bottom:15px;">
+        <button class="secondary" onclick="showAuthTab('login')">Logowanie</button>
+        <button class="secondary" onclick="showAuthTab('register')">Rejestracja</button>
+        <button class="secondary" onclick="showAuthTab('admin')">Admin</button>
+      </div>
+
+      <!-- Formularz logowania -->
+      <div id="tab-login">
+        <h3>Zaloguj się</h3>
+        <input type="text" id="loginNick" placeholder="Twój nick">
+        <input type="password" id="loginPass" placeholder="Hasło">
+        <button onclick="loginUser()">Wejdź</button>
+      </div>
+
+      <!-- Formularz rejestracji -->
+      <div id="tab-register" class="hidden">
+        <h3>Załóż konto</h3>
+        <input type="text" id="regName" placeholder="Twoje imię">
+        <input type="text" id="regNick" placeholder="Wybierz nick (unikalny)">
+        <input type="password" id="regPass" placeholder="Wymyśl hasło">
+        <button onclick="registerUser()">Zarejestruj się</button>
+      </div>
+
+      <!-- Formularz Głównego Admina -->
+      <div id="tab-admin" class="hidden">
+        <h3>Panel Głównego Admina</h3>
+        <input type="password" id="adminPass" placeholder="Główne hasło z Cloudflare">
+        <button onclick="loginAdmin()">Zaloguj jako Admin</button>
+      </div>
+    </div>
+
+    <!-- Główna zawartość po zalogowaniu -->
+    <div id="mainSection" class="hidden">
+      <!-- Formularz dodawania filmu -->
+      <div id="uploadBox" class="auth-box hidden" style="max-width: 100%; margin: 0 0 20px 0;">
+        <h3>Wgraj nowy film</h3>
+        <input type="text" id="movieTitle" placeholder="Tytuł filmu">
+        <input type="file" id="videoFile" accept="video/mp4,video/webm">
+        <button id="uploadBtn" onclick="startUpload()">Wyślij film</button>
+        <div id="uploadStatus" style="margin-top:10px; color:#aaa;"></div>
+      </div>
+
+      <!-- Odtwarzacz -->
+      <video id="player" controls></video>
+      <div id="loader">Wybierz film z listy poniżej</div>
+
+      <!-- Lista filmów -->
+      <div class="movie-list" id="movies"></div>
+    </div>
+  </div>
+
+  <script>
+    const CHUNK_SIZE = 19 * 1024 * 1024; // 19 MB
+    let currentUser = JSON.parse(localStorage.getItem('kino_user'));
+
+    function initApp() {
+      if (currentUser) {
+        document.getElementById('authSection').classList.add('hidden');
+        document.getElementById('mainSection').classList.remove('hidden');
+        document.getElementById('userPanel').classList.remove('hidden');
+        const badge = currentUser.isAdmin ? '<span class="badge">ADMIN</span>' : '';
+        document.getElementById('welcomeText').innerHTML = `Cześć, <b>${currentUser.name}</b> (${currentUser.nick})${badge}`;
+        loadMovies();
+      } else {
+        document.getElementById('authSection').classList.remove('hidden');
+        document.getElementById('mainSection').classList.add('hidden');
+        document.getElementById('userPanel').classList.add('hidden');
+      }
+    }
+
+    function showAuthTab(tab) {
+      ['login', 'register', 'admin'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+    }
+
+    function toggleUploadBox() {
+      document.getElementById('uploadBox').classList.toggle('hidden');
+    }
+
+    async function registerUser() {
+      const name = document.getElementById('regName').value.trim();
+      const nick = document.getElementById('regNick').value.trim();
+      const password = document.getElementById('regPass').value;
+
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'register', name, nick, password })
+      });
+
+      if (!res.ok) return alert(await res.text());
+      const data = await res.json();
+      localStorage.setItem('kino_user', JSON.stringify(data.user));
+      currentUser = data.user;
+      initApp();
+    }
+
+    async function loginUser() {
+      const nick = document.getElementById('loginNick').value.trim();
+      const password = document.getElementById('loginPass').value;
+
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', nick, password })
+      });
+
+      if (!res.ok) return alert(await res.text());
+      const data = await res.json();
+      localStorage.setItem('kino_user', JSON.stringify(data.user));
+      currentUser = data.user;
+      initApp();
+    }
+
+    async function loginAdmin() {
+      const password = document.getElementById('adminPass').value;
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'admin_login', password })
+      });
+
+      if (!res.ok) return alert(await res.text());
+      const data = await res.json();
+      localStorage.setItem('kino_user', JSON.stringify(data.user));
+      currentUser = data.user;
+      initApp();
+    }
+
+    function logout() {
+      localStorage.removeItem('kino_user');
+      currentUser = null;
+      initApp();
+    }
+
+    async function loadMovies() {
+      const res = await fetch('/api/movies');
+      const movies = await res.json();
+      const list = document.getElementById('movies');
+      list.innerHTML = '';
+
+      movies.forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'movie-card';
+        
+        const deleteBtn = currentUser.isAdmin 
+          ? `<button class="small" style="margin-top:10px; background:#800;" onclick="deleteMovie(${m.id})">Usuń film</button>` 
+          : '';
+
+        div.innerHTML = `
+          <div>
+            <div class="movie-card-title" onclick="playMovie(${m.id}, '${m.title.replace(/'/g, "\\'")}')">▶ ${m.title}</div>
+            <small style="color:#aaa;">Dodał: <b>${m.author_nick}</b> • ${new Date(m.created_at).toLocaleDateString()}</small>
+          </div>
+          ${deleteBtn}
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    async function deleteMovie(id) {
+      if (!confirm("Na pewno usunąć ten film z listy?")) return;
+      const res = await fetch(`/api/movies?id=${id}`, {
+        method: 'DELETE',
+        headers: { 'X-Admin-Token': currentUser.token }
+      });
+      if (res.ok) loadMovies();
+      else alert("Błąd usuwania");
+    }
+
+    async function startUpload() {
+      const title = document.getElementById('movieTitle').value.trim();
+      const file = document.getElementById('videoFile').files[0];
+      const status = document.getElementById('uploadStatus');
+      const btn = document.getElementById('uploadBtn');
+
+      if (!title || !file) return alert("Podaj tytuł i wybierz plik wideo!");
+
+      btn.disabled = true;
+      status.innerText = "Inicjalizacja...";
+
+      try {
+        const initForm = new FormData();
+        initForm.append('nick', currentUser.nick);
+        initForm.append('token', currentUser.token);
+        initForm.append('action', 'init');
+        initForm.append('title', title);
+
+        const initRes = await fetch('/api/upload', { method: 'POST', body: initForm });
+        if (!initRes.ok) throw new Error(await initRes.text());
+        const { movieId } = await initRes.json();
+
+        const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+
+        for (let i = 0; i < totalChunks; i++) {
+          status.innerText = `Wysyłanie części ${i + 1} z ${totalChunks}...`;
+          const start = i * CHUNK_SIZE;
+          const end = Math.min(start + CHUNK_SIZE, file.size);
+          const chunkBlob = file.slice(start, end);
+
+          const chunkForm = new FormData();
+          chunkForm.append('nick', currentUser.nick);
+          chunkForm.append('token', currentUser.token);
+          chunkForm.append('action', 'chunk');
+          chunkForm.append('movieId', movieId);
+          chunkForm.append('partIndex', i);
+          chunkForm.append('file', chunkBlob);
+
+          const res = await fetch('/api/upload', { method: 'POST', body: chunkForm });
+          if (!res.ok) throw new Error(`Błąd przy części ${i + 1}: ` + await res.text());
+        }
+
+        status.innerText = "✅ Film dodany pomyślnie!";
+        document.getElementById('movieTitle').value = '';
+        document.getElementById('videoFile').value = '';
+        loadMovies();
+      } catch (err) {
+        status.innerText = "❌ Błąd: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function playMovie(id, title) {
+      const loader = document.getElementById('loader');
+      const player = document.getElementById('player');
+      
+      loader.innerText = `Pobieranie informacji o filmie: ${title}...`;
+      const res = await fetch(`/api/movies?id=${id}`);
+      const chunks = await res.json();
+
+      const buffers = [];
+      for (let i = 0; i < chunks.length; i++) {
+        loader.innerText = `Buforowanie (${title}): część ${i + 1} z ${chunks.length}...`;
+        const chunkRes = await fetch(`/api/chunk?file_id=${chunks[i].file_id}`);
+        const arrayBuffer = await chunkRes.arrayBuffer();
+        buffers.push(arrayBuffer);
+      }
+
+      loader.innerText = `Składanie obrazu...`;
+      const fullBlob = new Blob(buffers, { type: 'video/mp4' });
+      const videoUrl = URL.createObjectURL(fullBlob);
+
+      player.src = videoUrl;
+      player.play();
+      loader.innerText = `Odtwarzanie: ${title}`;
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
