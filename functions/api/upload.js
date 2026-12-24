@@ -12,7 +12,6 @@ export async function onRequestPost({ request, env }) {
     const nick = formData.get('nick');
     const token = formData.get('token');
 
-    // Sprawdzenie czy użytkownik jest zalogowany i ma poprawny token
     const isAuthorized = await verifyUser(env, nick, token);
     if (!isAuthorized) {
       return new Response("Sesja wygasła lub brak autoryzacji", { status: 401 });
