@@ -111,9 +111,10 @@
   </main>
 
   <script>
-    const CHUNK_SIZE = 19 * 1024 * 1024; // 19 MB
+    const CHUNK_SIZE = 14 * 1024 * 1024; // 14 MB (bezpieczny zapas dla RAM-u Cloudflare)
     let currentUser = JSON.parse(localStorage.getItem('kino_user'));
     let allMovies = [];
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
     function initApp() {
       if (currentUser) {
@@ -306,8 +307,7 @@
     }
 
         const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-    async function startUpload() {
+async function startUpload() {
       const title = document.getElementById('movieTitle').value.trim();
       const file = document.getElementById('videoFile').files[0];
       const subFile = document.getElementById('subFile').files[0];
@@ -323,8 +323,6 @@
       progBar.style.width = '0%';
       status.innerText = "Przygotowywanie pliku i napisów...";
 
-      // Limit Telegrama to 20 wiadomości/min na grupę/kanał (1 co 3000 ms).
-      // Ustawiamy 3200 ms (~18.7 paczki/min), aby iść przy samej granicy limitu.
       const MIN_INTERVAL_MS = 3200;
 
       try {
@@ -342,7 +340,7 @@
         if (vttText) initForm.append('subtitles', vttText);
 
         const initRes = await fetch('/api/upload', { method: 'POST', body: initForm });
-        if (!initRes.ok) throw new Error((await initRes.text()).slice(0, 180));
+        if (!initRes.ok) throw new Error("Błąd inicjalizacji bazy");
         const { movieId } = await initRes.json();
 
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
@@ -371,37 +369,45 @@
             chunkForm.append('partIndex', i);
             chunkForm.append('file', chunkBlob);
 
-            const res = await fetch('/api/upload', { method: 'POST', body: chunkForm });
+            try {
+              const res = await fetch('/api/upload', { method: 'POST', body: chunkForm });
 
-            if (res.ok) {
-              uploaded = true;
-              // Jeśli wysyłka trwała krócej niż 3.2s (i to nie ostatnia część), czekamy brakujący czas
-              if (i < totalChunks - 1) {
-                const elapsed = Date.now() - reqStart;
-                const waitTime = MIN_INTERVAL_MS - elapsed;
-                if (waitTime > 0) {
-                  status.innerText = `Część ${i + 1}/${totalChunks} OK. Chłodzenie limitu (${(waitTime / 1000).toFixed(1)}s)...`;
-                  await sleep(waitTime);
-                }
-              }
-            } else {
-              const errText = await res.text();
-              // Sprawdzenie czy Telegram zwrócił limit czasowy (429 retry_after)
-              let retryAfter = 0;
-              try {
-                const errJson = JSON.parse(errText);
-                if (errJson.parameters && errJson.parameters.retry_after) {
-                  retryAfter = errJson.parameters.retry_after;
-                }
-              } catch (_) {}
-
-              if (retryAfter > 0 && attempts <= 5) {
-                for (let sec = retryAfter + 1; sec > 0; sec--) {
-                  status.innerText = `⏳ Limit Telegrama — wznowienie części ${i + 1}/${totalChunks} za ${sec}s...`;
-                  await sleep(1000);
+              if (res.ok) {
+                uploaded = true;
+                if (i < totalChunks - 1) {
+                  const elapsed = Date.now() - reqStart;
+                  const waitTime = MIN_INTERVAL_MS - elapsed;
+                  if (waitTime > 0) {
+                    status.innerText = `Część ${i + 1}/${totalChunks} OK. Chłodzenie (${(waitTime / 1000).toFixed(1)}s)...`;
+                    await sleep(waitTime);
+                  }
                 }
               } else {
-                throw new Error(`Część ${i + 1}: ` + errText.slice(0, 160));
+                const errText = await res.text();
+                let waitSec = 4; // domyślne 4 sekundy przy czkawce Cloudflare
+
+                try {
+                  const errJson = JSON.parse(errText);
+                  if (errJson.parameters && errJson.parameters.retry_after) {
+                    waitSec = errJson.parameters.retry_after + 1;
+                  }
+                } catch (_) {}
+
+                if (attempts <= 5) {
+                  for (let sec = waitSec; sec > 0; sec--) {
+                    status.innerText = `⏳ Czkawka sieci (próba ${attempts}/5) — ponawiam część ${i + 1} za ${sec}s...`;
+                    await sleep(1000);
+                  }
+                } else {
+                  throw new Error(`Nie udało się wysłać części ${i + 1} po 5 próbach (Status: ${res.status})`);
+                }
+              }
+            } catch (netErr) {
+              if (attempts <= 5) {
+                status.innerText = `⏳ Błąd połączenia (próba ${attempts}/5) — ponawiam za 4s...`;
+                await sleep(4000);
+              } else {
+                throw netErr;
               }
             }
           }
@@ -421,7 +427,6 @@
         btn.disabled = false;
       }
     }
-
 
     async function playMovie(id, title) {
       const playerSection = document.getElementById('playerSection');
