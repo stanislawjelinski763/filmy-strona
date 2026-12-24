@@ -2,103 +2,122 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8">
-  <title>Moje Kino - Społeczność</title>
-  <style>
-    body { font-family: sans-serif; background: #141414; color: #fff; margin: 0; padding: 20px; }
-    .container { max-width: 900px; margin: auto; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; background: #1f1f1f; padding: 15px 20px; border-radius: 8px; margin-bottom: 20px; }
-    .auth-box { background: #1f1f1f; padding: 25px; border-radius: 8px; max-width: 400px; margin: 40px auto; }
-    input, button { width: 100%; padding: 12px; margin: 8px 0; box-sizing: border-box; border-radius: 6px; border: none; }
-    button { background: #e50914; color: white; font-weight: bold; cursor: pointer; }
-    button.secondary { background: #333; }
-    button.small { width: auto; padding: 6px 12px; margin: 0 5px; font-size: 13px; }
-    button:disabled { background: #555; cursor: not-allowed; }
-    video { width: 100%; background: #000; border-radius: 8px; margin-bottom: 10px; }
-    #loader { color: #e50914; font-weight: bold; margin-bottom: 20px; min-height: 24px; }
-    .movie-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 15px; }
-    .movie-card { background: #222; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; justify-content: space-between; }
-    .movie-card-title { font-size: 18px; font-weight: bold; cursor: pointer; margin-bottom: 8px; }
-    .movie-card-title:hover { color: #e50914; }
-    .badge { background: #e50914; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 5px; }
-    .hidden { display: none; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TGFlix — Twoje Kino</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <div class="container">
-    <!-- Pasek górny -->
-    <div class="topbar">
-      <strong>🎬 Telegram Kino</strong>
-      <div id="userPanel" class="hidden">
-        <span id="welcomeText"></span>
-        <button class="small" onclick="toggleUploadBox()">+ Dodaj film</button>
-        <button class="small secondary" onclick="logout()">Wyloguj</button>
-      </div>
-    </div>
 
-    <!-- Ekran Logowania / Rejestracji -->
-    <div id="authSection" class="auth-box">
-      <div style="display:flex; gap:5px; margin-bottom:15px;">
-        <button class="secondary" onclick="showAuthTab('login')">Logowanie</button>
-        <button class="secondary" onclick="showAuthTab('register')">Rejestracja</button>
-        <button class="secondary" onclick="showAuthTab('admin')">Admin</button>
+  <!-- Pasek nawigacji -->
+  <header class="navbar">
+    <div class="nav-left">
+      <a href="#" class="logo" onclick="closePlayer()">TG<span>FLIX</span></a>
+    </div>
+    <div id="userPanel" class="nav-right hidden">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Szukaj filmu lub autora..." oninput="filterMovies()">
+      </div>
+      <span id="welcomeText" class="user-greeting"></span>
+      <button class="btn btn-primary btn-sm" onclick="toggleUploadModal()">+ Dodaj film</button>
+      <button class="btn btn-secondary btn-sm" onclick="logout()">Wyloguj</button>
+    </div>
+  </header>
+
+  <!-- Ekran Logowania / Rejestracji (w stylu Netflix) -->
+  <main id="authSection" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button id="tabBtn-login" class="tab-btn active" onclick="showAuthTab('login')">Zaloguj się</button>
+        <button id="tabBtn-register" class="tab-btn" onclick="showAuthTab('register')">Rejestracja</button>
+        <button id="tabBtn-admin" class="tab-btn" onclick="showAuthTab('admin')">Admin</button>
       </div>
 
       <!-- Formularz logowania -->
-      <div id="tab-login">
-        <h3>Zaloguj się</h3>
-        <input type="text" id="loginNick" placeholder="Twój nick">
-        <input type="password" id="loginPass" placeholder="Hasło">
-        <button onclick="loginUser()">Wejdź</button>
+      <div id="tab-login" class="auth-form">
+        <h1>Zaloguj się</h1>
+        <input type="text" id="loginNick" placeholder="Twój nick" autocomplete="username">
+        <input type="password" id="loginPass" placeholder="Hasło" autocomplete="current-password">
+        <button class="btn btn-primary" onclick="loginUser()">Wejdź do kina</button>
       </div>
 
       <!-- Formularz rejestracji -->
-      <div id="tab-register" class="hidden">
-        <h3>Załóż konto</h3>
+      <div id="tab-register" class="auth-form hidden">
+        <h1>Załóż konto</h1>
         <input type="text" id="regName" placeholder="Twoje imię">
-        <input type="text" id="regNick" placeholder="Wybierz nick (unikalny)">
+        <input type="text" id="regNick" placeholder="Wybierz unikalny nick">
         <input type="password" id="regPass" placeholder="Wymyśl hasło">
-        <button onclick="registerUser()">Zarejestruj się</button>
+        <button class="btn btn-primary" onclick="registerUser()">Zarejestruj się</button>
       </div>
 
       <!-- Formularz Głównego Admina -->
-      <div id="tab-admin" class="hidden">
-        <h3>Panel Głównego Admina</h3>
+      <div id="tab-admin" class="auth-form hidden">
+        <h1>Panel Administratora</h1>
         <input type="password" id="adminPass" placeholder="Główne hasło z Cloudflare">
-        <button onclick="loginAdmin()">Zaloguj jako Admin</button>
+        <button class="btn btn-primary" onclick="loginAdmin()">Zaloguj jako Admin</button>
       </div>
     </div>
+  </main>
 
-    <!-- Główna zawartość po zalogowaniu -->
-    <div id="mainSection" class="hidden">
-      <!-- Formularz dodawania filmu -->
-      <div id="uploadBox" class="auth-box hidden" style="max-width: 100%; margin: 0 0 20px 0;">
-        <h3>Wgraj nowy film</h3>
+  <!-- Główny widok po zalogowaniu -->
+  <main id="mainSection" class="main-content hidden">
+
+    <!-- Modal / Sekcja dodawania filmu -->
+    <div id="uploadModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Dodaj nowy film</h2>
+          <button class="close-btn" onclick="toggleUploadModal()">✕</button>
+        </div>
         <input type="text" id="movieTitle" placeholder="Tytuł filmu">
-        <input type="file" id="videoFile" accept="video/mp4,video/webm">
-        <button id="uploadBtn" onclick="startUpload()">Wyślij film</button>
-        <div id="uploadStatus" style="margin-top:10px; color:#aaa;"></div>
+        <label class="file-dropzone">
+          <input type="file" id="videoFile" accept="video/mp4,video/webm" onchange="updateFileName()">
+          <span id="fileNameLabel">Kliknij, aby wybrać plik wideo (.mp4 / .webm)</span>
+        </label>
+        <button id="uploadBtn" class="btn btn-primary" onclick="startUpload()">Rozpocznij wysyłanie</button>
+        <div id="uploadProgressWrapper" class="progress-wrapper hidden">
+          <div id="uploadProgressBar" class="progress-bar"></div>
+        </div>
+        <div id="uploadStatus" class="status-text"></div>
       </div>
-
-      <!-- Odtwarzacz -->
-      <video id="player" controls></video>
-      <div id="loader">Wybierz film z listy poniżej</div>
-
-      <!-- Lista filmów -->
-      <div class="movie-list" id="movies"></div>
     </div>
-  </div>
+
+    <!-- Sekcja Odtwarzacza (pojawia się po wybraniu filmu) -->
+    <section id="playerSection" class="player-section hidden">
+      <div class="player-header">
+        <h2 id="nowPlayingTitle">Tytuł filmu</h2>
+        <button class="btn btn-secondary btn-sm" onclick="closePlayer()">✕ Zamknij odtwarzacz</button>
+      </div>
+      <div class="video-container">
+        <video id="player" controls playsinline></video>
+      </div>
+      <div class="buffer-status">
+        <div id="loader" class="loader-text"></div>
+        <div id="bufferProgressWrapper" class="progress-wrapper hidden">
+          <div id="bufferProgressBar" class="progress-bar"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Katalog filmów -->
+    <section class="catalog-section">
+      <h2 class="section-title">Wszystkie filmy w bibliotece</h2>
+      <div class="movie-grid" id="movies"></div>
+    </section>
+
+  </main>
 
   <script>
     const CHUNK_SIZE = 19 * 1024 * 1024; // 19 MB
     let currentUser = JSON.parse(localStorage.getItem('kino_user'));
+    let allMovies = [];
 
     function initApp() {
       if (currentUser) {
         document.getElementById('authSection').classList.add('hidden');
         document.getElementById('mainSection').classList.remove('hidden');
         document.getElementById('userPanel').classList.remove('hidden');
-        const badge = currentUser.isAdmin ? '<span class="badge">ADMIN</span>' : '';
-        document.getElementById('welcomeText').innerHTML = `Cześć, <b>${currentUser.name}</b> (${currentUser.nick})${badge}`;
+        const badge = currentUser.isAdmin ? '<span class="admin-badge">ADMIN</span>' : '';
+        document.getElementById('welcomeText').innerHTML = `${currentUser.name} ${badge}`;
         loadMovies();
       } else {
         document.getElementById('authSection').classList.remove('hidden');
@@ -110,11 +129,23 @@
     function showAuthTab(tab) {
       ['login', 'register', 'admin'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`tabBtn-${t}`).classList.toggle('active', t === tab);
       });
     }
 
-    function toggleUploadBox() {
-      document.getElementById('uploadBox').classList.toggle('hidden');
+    function toggleUploadModal() {
+      document.getElementById('uploadModal').classList.toggle('hidden');
+    }
+
+    function updateFileName() {
+      const file = document.getElementById('videoFile').files[0];
+      const label = document.getElementById('fileNameLabel');
+      if (file) {
+        const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+        label.innerText = `Wybrano: ${file.name} (${sizeMB} MB)`;
+      } else {
+        label.innerText = "Kliknij, aby wybrać plik wideo (.mp4 / .webm)";
+      }
     }
 
     async function registerUser() {
@@ -170,31 +201,59 @@
     function logout() {
       localStorage.removeItem('kino_user');
       currentUser = null;
+      closePlayer();
       initApp();
     }
 
     async function loadMovies() {
       const res = await fetch('/api/movies');
-      const movies = await res.json();
-      const list = document.getElementById('movies');
-      list.innerHTML = '';
+      allMovies = await res.json();
+      renderMovies(allMovies);
+    }
 
-      movies.forEach(m => {
-        const div = document.createElement('div');
-        div.className = 'movie-card';
-        
-        const deleteBtn = currentUser.isAdmin 
-          ? `<button class="small" style="margin-top:10px; background:#800;" onclick="deleteMovie(${m.id})">Usuń film</button>` 
+    function filterMovies() {
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const filtered = allMovies.filter(m =>
+        m.title.toLowerCase().includes(query) || m.author_nick.toLowerCase().includes(query)
+      );
+      renderMovies(filtered);
+    }
+
+    function renderMovies(moviesList) {
+      const grid = document.getElementById('movies');
+      grid.innerHTML = '';
+
+      if (moviesList.length === 0) {
+        grid.innerHTML = '<p class="empty-msg">Brak filmów spełniających kryteria.</p>';
+        return;
+      }
+
+      moviesList.forEach((m, index) => {
+        const card = document.createElement('div');
+        card.className = 'movie-card';
+
+        const deleteBtn = currentUser.isAdmin
+          ? `<button class="btn-delete" title="Usuń film" onclick="event.stopPropagation(); deleteMovie(${m.id})">🗑 Usuń</button>`
           : '';
 
-        div.innerHTML = `
-          <div>
-            <div class="movie-card-title" onclick="playMovie(${m.id}, '${m.title.replace(/'/g, "\\'")}')">▶ ${m.title}</div>
-            <small style="color:#aaa;">Dodał: <b>${m.author_nick}</b> • ${new Date(m.created_at).toLocaleDateString()}</small>
+        // Generowanie unikalnego gradientu okładki na podstawie ID filmu
+        const hue = (m.id * 47) % 360;
+        const posterStyle = `background: linear-gradient(135deg, hsl(${hue}, 65%, 22%), #111);`;
+
+        card.innerHTML = `
+          <div class="movie-poster" style="${posterStyle}" onclick="playMovie(${m.id}, '${m.title.replace(/'/g, "\\'")}')">
+            <div class="play-icon">▶</div>
+            <span class="poster-title">${m.title}</span>
           </div>
-          ${deleteBtn}
+          <div class="movie-info">
+            <div class="movie-meta">
+              <span>Dodał: <strong>${m.author_nick}</strong></span>
+              <span>${new Date(m.created_at).toLocaleDateString()}</span>
+            </div>
+            ${deleteBtn}
+          </div>
         `;
-        list.appendChild(div);
+        grid.appendChild(card);
       });
     }
 
@@ -213,10 +272,14 @@
       const file = document.getElementById('videoFile').files[0];
       const status = document.getElementById('uploadStatus');
       const btn = document.getElementById('uploadBtn');
+      const progWrap = document.getElementById('uploadProgressWrapper');
+      const progBar = document.getElementById('uploadProgressBar');
 
       if (!title || !file) return alert("Podaj tytuł i wybierz plik wideo!");
 
       btn.disabled = true;
+      progWrap.classList.remove('hidden');
+      progBar.style.width = '0%';
       status.innerText = "Inicjalizacja...";
 
       try {
@@ -233,7 +296,10 @@
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
         for (let i = 0; i < totalChunks; i++) {
-          status.innerText = `Wysyłanie części ${i + 1} z ${totalChunks}...`;
+          const percent = Math.round(((i) / totalChunks) * 100);
+          progBar.style.width = `${percent}%`;
+          status.innerText = `Wysyłanie części ${i + 1} z ${totalChunks} (${percent}%)...`;
+
           const start = i * CHUNK_SIZE;
           const end = Math.min(start + CHUNK_SIZE, file.size);
           const chunkBlob = file.slice(start, end);
@@ -250,9 +316,11 @@
           if (!res.ok) throw new Error(`Błąd przy części ${i + 1}: ` + await res.text());
         }
 
+        progBar.style.width = '100%';
         status.innerText = "✅ Film dodany pomyślnie!";
         document.getElementById('movieTitle').value = '';
         document.getElementById('videoFile').value = '';
+        updateFileName();
         loadMovies();
       } catch (err) {
         status.innerText = "❌ Błąd: " + err.message;
@@ -262,22 +330,36 @@
     }
 
     async function playMovie(id, title) {
+      const playerSection = document.getElementById('playerSection');
+      const nowPlayingTitle = document.getElementById('nowPlayingTitle');
       const loader = document.getElementById('loader');
       const player = document.getElementById('player');
-    
-      
-      loader.innerText = `Pobieranie informacji o filmie: ${title}...`;
+      const progWrap = document.getElementById('bufferProgressWrapper');
+      const progBar = document.getElementById('bufferProgressBar');
+
+      playerSection.classList.remove('hidden');
+      nowPlayingTitle.innerText = title;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      progWrap.classList.remove('hidden');
+      progBar.style.width = '0%';
+      loader.innerText = `Pobieranie informacji o filmie...`;
+
       const res = await fetch(`/api/movies?id=${id}`);
       const chunks = await res.json();
 
       const buffers = [];
       for (let i = 0; i < chunks.length; i++) {
-        loader.innerText = `Buforowanie (${title}): część ${i + 1} z ${chunks.length}...`;
+        const percent = Math.round(((i) / chunks.length) * 100);
+        progBar.style.width = `${percent}%`;
+        loader.innerText = `Buforowanie wideo: część ${i + 1} z ${chunks.length} (${percent}%)...`;
+
         const chunkRes = await fetch(`/api/chunk?file_id=${chunks[i].file_id}`);
         const arrayBuffer = await chunkRes.arrayBuffer();
         buffers.push(arrayBuffer);
       }
 
+      progBar.style.width = '100%';
       loader.innerText = `Składanie obrazu...`;
       const fullBlob = new Blob(buffers, { type: 'video/mp4' });
       const videoUrl = URL.createObjectURL(fullBlob);
@@ -285,6 +367,15 @@
       player.src = videoUrl;
       player.play();
       loader.innerText = `Odtwarzanie: ${title}`;
+      setTimeout(() => progWrap.classList.add('hidden'), 1500);
+    }
+
+    function closePlayer() {
+      const playerSection = document.getElementById('playerSection');
+      const player = document.getElementById('player');
+      player.pause();
+      player.src = '';
+      playerSection.classList.add('hidden');
     }
 
     initApp();
