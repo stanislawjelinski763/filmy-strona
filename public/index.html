@@ -162,6 +162,90 @@
         label.innerText = "💬 Opcjonalnie: dodaj napisy (.srt / .vtt)";
       }
     }
+    // Walidacja pliku wideo po rozszerzeniu oraz nagłówku binarnym (Magic Bytes)
+async function validateAndSetVideo() {
+  const input = document.getElementById('videoFile');
+  const label = document.getElementById('fileNameLabel');
+  const file = input.files[0];
+
+  if (!file) {
+    label.innerText = "🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm / .mkv)";
+    return;
+  }
+
+  // 1. Sprawdzenie rozszerzenia
+  const allowedExt = /\.(mp4|webm|mkv|mov|avi)$/i;
+  if (!allowedExt.test(file.name)) {
+    alert("❌ Niedozwolony format! Wybierz prawdziwy plik wideo (.mp4, .webm, .mkv, .mov).");
+    input.value = "";
+    label.innerText = "🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm / .mkv)";
+    return;
+  }
+
+  // 2. Sprawdzenie pierwszych 16 bajtów pliku (Magic Bytes)
+  const headerBuffer = await file.slice(0, 16).arrayBuffer();
+  const bytes = new Uint8Array(headerBuffer);
+  const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+
+  // Sygnatury prawdziwych kontenerów wideo:
+  // MP4 / MOV: zawiera "66747970" ("ftyp") na bajtach 4-8
+  // WebM / MKV: zaczyna się od "1a45dfa3"
+  // AVI: zaczyna się od "52494646" ("RIFF")
+  const isMp4OrMov = hex.slice(8, 16) === '66747970';
+  const isWebmOrMkv = hex.startsWith('1a45dfa3');
+  const isAvi = hex.startsWith('52494646');
+
+  if (!isMp4OrMov && !isWebmOrMkv && !isAvi) {
+    alert("❌ Ten plik jest uszkodzony lub nie jest prawdziwym plikiem wideo (zmienione rozszerzenie)!");
+    input.value = "";
+    label.innerText = "🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm / .mkv)";
+    return;
+  }
+
+  const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+  label.innerText = `🎬 Wybrano: ${file.name} (${sizeMB} MB)`;
+}
+
+// Walidacja napisów (rozszerzenie + struktura znaczników czasu)
+async function validateAndSetSub() {
+  const input = document.getElementById('subFile');
+  const label = document.getElementById('subFileNameLabel');
+  const file = input.files[0];
+
+  if (!file) {
+    label.innerText = "💬 Opcjonalnie: dodaj napisy (.srt / .vtt)";
+    return;
+  }
+
+  if (!/\.(srt|vtt)$/i.test(file.name)) {
+    alert("❌ Napisy muszą mieć rozszerzenie .srt lub .vtt!");
+    input.value = "";
+    label.innerText = "💬 Opcjonalnie: dodaj napisy (.srt / .vtt)";
+    return;
+  }
+
+  // Limit rozmiaru napisów (max 2 MB - napisy nigdy nie ważą więcej)
+  if (file.size > 2 * 1024 * 1024) {
+    alert("❌ Plik z napisami jest za duży (maksymalnie 2 MB).");
+    input.value = "";
+    label.innerText = "💬 Opcjonalnie: dodaj napisy (.srt / .vtt)";
+    return;
+  }
+
+  // Sprawdzenie, czy w środku są prawdziwe znaczniki czasu (np. 00:01:23,450 --> 00:01:25,000)
+  const sampleText = await file.slice(0, 4096).text();
+  const hasTimestamps = /\d{2}:\d{2}[.,]\d{3}\s*-->\s*\d{2}:\d{2}[.,]\d{3}/.test(sampleText);
+
+  if (!hasTimestamps) {
+    alert("❌ To nie wygląda na prawidłowy plik z napisami (brak znaczników czasu -->).");
+    input.value = "";
+    label.innerText = "💬 Opcjonalnie: dodaj napisy (.srt / .vtt)";
+    return;
+  }
+
+  label.innerText = `💬 Napisy: ${file.name}`;
+}
+
 
     function srtToVtt(srtText) {
       const clean = srtText.replace(/\r+/g, '').trim();
