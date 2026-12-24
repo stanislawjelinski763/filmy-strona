@@ -21,8 +21,9 @@ export async function onRequestPost({ request, env }) {
 
     if (action === 'init') {
       const title = formData.get('title');
-      const res = await env.DB.prepare("INSERT INTO movies (title, author_nick) VALUES (?, ?)")
-        .bind(title, nick)
+      const subtitles = formData.get('subtitles') || null;
+      const res = await env.DB.prepare("INSERT INTO movies (title, author_nick, subtitles) VALUES (?, ?, ?)")
+        .bind(title, nick, subtitles)
         .run();
       return Response.json({ movieId: res.meta.last_row_id });
     }
