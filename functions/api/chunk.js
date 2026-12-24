@@ -3,7 +3,10 @@ export async function onRequestGet({ request, env }) {
   const fileId = url.searchParams.get('file_id');
   if (!fileId) return new Response("Brak file_id", { status: 400 });
 
-  const fileRes = await fetch(`https://telegram.org{env.TELEGRAM_BOT_TOKEN}/getFile?file_id=${fileId}`);
+  const TG_API = "https://" + "api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN;
+  const TG_FILE_API = "https://" + "api.telegram.org/file/bot" + env.TELEGRAM_BOT_TOKEN;
+
+  const fileRes = await fetch(`${TG_API}/getFile?file_id=${fileId}`);
   const fileData = await fileRes.json();
 
   if (!fileData.ok) {
@@ -11,7 +14,7 @@ export async function onRequestGet({ request, env }) {
   }
 
   const filePath = fileData.result.file_path;
-  const downloadRes = await fetch(`https://telegram.org{env.TELEGRAM_BOT_TOKEN}/${filePath}`);
+  const downloadRes = await fetch(`${TG_FILE_API}/${filePath}`);
   
   return new Response(downloadRes.body, {
     headers: {
