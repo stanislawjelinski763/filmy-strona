@@ -69,7 +69,7 @@
         
         <label class="file-dropzone">
           <input type="file" id="videoFile" accept=".mp4,.mkv,.webm,.mov,.avi,video/mp4,video/webm,video/x-matroska,video/quicktime" onchange="validateAndSetVideo()">
-          <span id="fileNameLabel">🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm)</span>
+          <span id="fileNameLabel">🎬 Kliknij, aby wybrać plik wideo (.mp4 / .webm / .mkv)</span>
         </label>
 
         <label class="file-dropzone" style="padding: 14px;">
@@ -77,14 +77,42 @@
           <span id="subFileNameLabel">💬 Opcjonalnie: dodaj napisy (.srt / .vtt)</span>
         </label>
 
-        <!-- Wybór kompresji -->
-        <div style="margin-bottom: 14px;">
-          <label for="qualityPreset" style="display:block; font-size:12px; color:#a3a3a3; margin-bottom:6px;">Jakość / Kompresja przed wysyłką:</label>
-          <select id="qualityPreset" style="width:100%; background:#333; color:#fff; border:1px solid transparent; padding:12px; border-radius:4px; font-size:14px;">
-            <option value="original">Oryginał (bez kompresji — najszybciej dla małych plików)</option>
-            <option value="720p" selected>Kompresja 720p (~1.8 Mbps — zalecane dla dużych filmów)</option>
-            <option value="480p">Kompresja 480p (~900 kbps — tryb lekki / mobilny)</option>
+        <!-- Wybór silnika kompresji -->
+        <div style="margin-bottom: 12px;">
+          <label for="compressionEngine" style="display:block; font-size:12px; color:#a3a3a3; margin-bottom:6px;">Tryb przetwarzania wideo:</label>
+          <select id="compressionEngine" onchange="toggleCustomSettings()" style="width:100%; background:#333; color:#fff; border:1px solid transparent; padding:11px; border-radius:4px; font-size:14px;">
+            <option value="original">Oryginał (bez kompresji — najszybciej, 100% jakości)</option>
+            <option value="ffmpeg" selected>FFmpeg (kompresja z dźwiękiem + własne ustawienia)</option>
+            <option value="gpu">Szybka kompresja GPU (tylko obraz, bez ścieżki audio)</option>
           </select>
+        </div>
+
+        <!-- Panel własnych ustawień kompresji (widoczny dla FFmpeg i GPU) -->
+        <div id="customCompressionBox" style="background:#222; border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:12px; margin-bottom:14px; font-size:13px;">
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:10px;">
+            <div>
+              <label style="display:block; color:#a3a3a3; font-size:11px; margin-bottom:4px;">Rozdzielczość (wysokość):</label>
+              <select id="customResolution" style="width:100%; background:#333; color:#fff; border:none; padding:8px; border-radius:4px;">
+                <option value="1080">1080p (Full HD)</option>
+                <option value="720" selected>720p (HD — zalecane)</option>
+                <option value="480">480p (SD — bardzo lekki)</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block; color:#a3a3a3; font-size:11px; margin-bottom:4px;">Jakość / Bitrate:</label>
+              <select id="customQuality" style="width:100%; background:#333; color:#fff; border:none; padding:8px; border-radius:4px;">
+                <option value="high">Wysoka (CRF 23 / 3 Mbps)</option>
+                <option value="medium" selected>Średnia (CRF 28 / 1.8 Mbps)</option>
+                <option value="low">Niska / Oszczędna (CRF 33 / 900 kbps)</option>
+              </select>
+            </div>
+          </div>
+          <div id="ffmpegAudioRow">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#ddd;">
+              <input type="checkbox" id="keepAudio" checked style="width:auto; margin:0;">
+              <span>Zachowaj dźwięk (AAC 128 kbps)</span>
+            </label>
+          </div>
         </div>
 
         <button id="uploadBtn" class="btn btn-primary" onclick="startUpload()">Rozpocznij wysyłanie</button>
