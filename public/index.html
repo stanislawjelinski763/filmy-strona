@@ -305,6 +305,8 @@
       else alert("Błąd usuwania");
     }
 
+        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
     async function startUpload() {
       const title = document.getElementById('movieTitle').value.trim();
       const file = document.getElementById('videoFile').files[0];
@@ -321,6 +323,10 @@
       progBar.style.width = '0%';
       status.innerText = "Przygotowywanie pliku i napisów...";
 
+      // Limit Telegrama to 20 wiadomości/min na grupę/kanał (1 co 3000 ms).
+      // Ustawiamy 3200 ms (~18.7 paczki/min), aby iść przy samej granicy limitu.
+      const MIN_INTERVAL_MS = 3200;
+
       try {
         let vttText = "";
         if (subFile) {
@@ -336,34 +342,73 @@
         if (vttText) initForm.append('subtitles', vttText);
 
         const initRes = await fetch('/api/upload', { method: 'POST', body: initForm });
-        if (!initRes.ok) throw new Error(await initRes.text());
+        if (!initRes.ok) throw new Error((await initRes.text()).slice(0, 180));
         const { movieId } = await initRes.json();
 
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
         for (let i = 0; i < totalChunks; i++) {
-          const percent = Math.round(((i) / totalChunks) * 100);
+          const percent = Math.round((i / totalChunks) * 100);
           progBar.style.width = `${percent}%`;
-          status.innerText = `Wysyłanie części ${i + 1} z ${totalChunks} (${percent}%)...`;
 
           const start = i * CHUNK_SIZE;
           const end = Math.min(start + CHUNK_SIZE, file.size);
           const chunkBlob = file.slice(start, end);
 
-          const chunkForm = new FormData();
-          chunkForm.append('nick', currentUser.nick);
-          chunkForm.append('token', currentUser.token);
-          chunkForm.append('action', 'chunk');
-          chunkForm.append('movieId', movieId);
-          chunkForm.append('partIndex', i);
-          chunkForm.append('file', chunkBlob);
+          let uploaded = false;
+          let attempts = 0;
 
-          const res = await fetch('/api/upload', { method: 'POST', body: chunkForm });
-          if (!res.ok) throw new Error(`Błąd przy części ${i + 1}: ` + await res.text());
+          while (!uploaded) {
+            attempts++;
+            const reqStart = Date.now();
+            status.innerText = `Wysyłanie części ${i + 1} z ${totalChunks} (${percent}%)...`;
+
+            const chunkForm = new FormData();
+            chunkForm.append('nick', currentUser.nick);
+            chunkForm.append('token', currentUser.token);
+            chunkForm.append('action', 'chunk');
+            chunkForm.append('movieId', movieId);
+            chunkForm.append('partIndex', i);
+            chunkForm.append('file', chunkBlob);
+
+            const res = await fetch('/api/upload', { method: 'POST', body: chunkForm });
+
+            if (res.ok) {
+              uploaded = true;
+              // Jeśli wysyłka trwała krócej niż 3.2s (i to nie ostatnia część), czekamy brakujący czas
+              if (i < totalChunks - 1) {
+                const elapsed = Date.now() - reqStart;
+                const waitTime = MIN_INTERVAL_MS - elapsed;
+                if (waitTime > 0) {
+                  status.innerText = `Część ${i + 1}/${totalChunks} OK. Chłodzenie limitu (${(waitTime / 1000).toFixed(1)}s)...`;
+                  await sleep(waitTime);
+                }
+              }
+            } else {
+              const errText = await res.text();
+              // Sprawdzenie czy Telegram zwrócił limit czasowy (429 retry_after)
+              let retryAfter = 0;
+              try {
+                const errJson = JSON.parse(errText);
+                if (errJson.parameters && errJson.parameters.retry_after) {
+                  retryAfter = errJson.parameters.retry_after;
+                }
+              } catch (_) {}
+
+              if (retryAfter > 0 && attempts <= 5) {
+                for (let sec = retryAfter + 1; sec > 0; sec--) {
+                  status.innerText = `⏳ Limit Telegrama — wznowienie części ${i + 1}/${totalChunks} za ${sec}s...`;
+                  await sleep(1000);
+                }
+              } else {
+                throw new Error(`Część ${i + 1}: ` + errText.slice(0, 160));
+              }
+            }
+          }
         }
 
         progBar.style.width = '100%';
-        status.innerText = "✅ Film dodany pomyślnie!";
+        status.innerText = "✅ Pełny film dodany pomyślnie!";
         document.getElementById('movieTitle').value = '';
         document.getElementById('videoFile').value = '';
         document.getElementById('subFile').value = '';
@@ -376,6 +421,7 @@
         btn.disabled = false;
       }
     }
+
 
     async function playMovie(id, title) {
       const playerSection = document.getElementById('playerSection');
